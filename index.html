@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PHV & 成熟度モニタリング - AWAKE</title>
+    <style>
+        :root { --phase1: #e1f5fe; --phase2: #bbdefb; --phase3: #90caf9; --phase4: #42a5f5; --accent: #1a73e8; }
+        body { font-family: "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif; margin: 0; padding: 20px; background: #f0f2f5; color: #333; line-height: 1.6; }
+        .container { max-width: 650px; margin: auto; background: white; padding: 30px; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); }
+        h1 { color: var(--accent); text-align: center; border-bottom: 3px solid var(--accent); padding-bottom: 10px; }
+        section { margin-bottom: 30px; padding: 15px; border: 1px solid #eee; border-radius: 10px; }
+        h3 { margin-top: 0; color: #555; border-left: 5px solid var(--accent); padding-left: 10px; }
+        .input-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        label { display: block; font-size: 0.9rem; font-weight: bold; margin-bottom: 5px; }
+        input, select { width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; font-size: 1rem; }
+        button { width: 100%; padding: 15px; background: var(--accent); color: white; border: none; border-radius: 10px; font-size: 1.2rem; font-weight: bold; cursor: pointer; transition: 0.3s; margin-top: 20px; }
+        button:hover { background: #1557b0; }
+
+        /* 結果表示エリア */
+        #result-area { display: none; margin-top: 30px; animation: fadeIn 0.5s; }
+        .score-card { display: flex; justify-content: space-around; text-align: center; margin-bottom: 20px; }
+        .score-box { background: #f8f9fa; padding: 15px; border-radius: 10px; flex: 1; margin: 0 5px; border-top: 4px solid var(--accent); }
+        .score-val { font-size: 1.8rem; font-weight: bold; color: var(--accent); }
+        
+        /* グラフ */
+        .graph-container { position: relative; height: 120px; background: #eee; border-radius: 10px; margin: 40px 0; display: flex; overflow: hidden; }
+        .p-block { height: 100%; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: bold; color: #555; }
+        #marker { position: absolute; top: -10px; width: 4px; height: 140px; background: red; transition: 0.5s; z-index: 5; }
+        #marker::after { content: '現在地'; position: absolute; top: -25px; left: -20px; background: red; color: white; padding: 2px 5px; border-radius: 4px; font-size: 0.7rem; white-space: nowrap; }
+
+        .advice-panel { padding: 20px; border-radius: 10px; margin-top: 20px; }
+        .phase-title { font-size: 1.4rem; font-weight: bold; margin-bottom: 10px; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>PHVモニタリング</h1>
+
+    <section>
+        <h3>基本情報入力</h3>
+        <div class="input-grid">
+            <div><label>性別</label><select id="gender"><option value="male">男子</option><option value="female">女子</option></select></div>
+            <div><label>年齢 (歳)</label><input type="number" id="age" step="0.1" placeholder="例: 12.5"></div>
+            <div><label>身長 (cm)</label><input type="number" id="height" step="0.1"></div>
+            <div><label>体重 (kg)</label><input type="number" id="weight" step="0.1"></div>
+            <div><label>座高 (cm)</label><input type="number" id="sittingHeight" step="0.1"></div>
+        </div>
+        <button onclick="calculateAll()">分析を実行する</button>
+    </section>
+
+    <div id="result-area">
+        <div class="score-card">
+            <div class="score-box"><div>成熟度</div><div class="score-val" id="res-offset">--</div></div>
+            <div class="score-box"><div>BMI</div><div class="score-val" id="res-bmi">--</div></div>
+        </div>
+
+        <div id="explanation" style="font-size: 0.85rem; background: #fff; padding: 15px; border: 1px solid #ddd; border-radius: 8px;">
+            <strong>成熟度（Maturity offset）とは：</strong><br>
+            身長、体重、座高、年齢をもとにPHV（身長があと何年で最も伸びるか）を推定したものです。<br>
+            「＋」はPHVに到達している、「ー」はまだ到達していないことを示します。
+        </div>
+
+        <div class="graph-container">
+            <div id="marker"></div>
+            <div class="p-block" style="width: 25%; background: var(--phase1);">フェーズ1</div>
+            <div class="p-block" style="width: 15%; background: var(--phase2);">フェーズ2</div>
+            <div class="p-block" style="width: 20%; background: var(--phase3);">フェーズ3</div>
+            <div class="p-block" style="width: 40%; background: var(--phase4);">フェーズ4</div>
+        </div>
+
+        <div id="advice-panel" class="advice-panel">
+            <div id="phase-label" class="phase-title"></div>
+            <div id="phase-desc" style="font-weight: bold; margin-bottom: 10px;"></div>
+            <div id="advice-text"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+function calculateAll() {
+    const gender = document.getElementById('gender').value;
+    const age = parseFloat(document.getElementById('age').value);
+    const h = parseFloat(document.getElementById('height').value);
+    const w = parseFloat(document.getElementById('weight').value);
+    const sh = parseFloat(document.getElementById('sittingHeight').value);
+    const leg = h - sh;
+
+    if (!age || !h || !w || !sh) { alert("全項目入力してください"); return; }
+
+    // BMI
+    const bmi = w / ((h/100) ** 2);
+    document.getElementById('res-bmi').innerText = bmi.toFixed(1);
+
+    // 成熟度 (Mirwald式)
+    let offset = (gender === 'male') 
+        ? -9.236 + (0.0002708 * leg * sh) + (-0.001663 * age * leg) + (0.007216 * age * sh) + (0.02292 * (w/h)*100)
+        : -9.376 + (0.0001881 * leg * sh) + (0.0022 * age * sh) + (0.005841 * age * leg) + (-0.002658 * age * w) + (0.07693 * (w/h)*100);
+    
+    document.getElementById('res-offset').innerText = (offset > 0 ? "+" : "") + offset.toFixed(2);
+
+    // グラフマーカー位置設定 (-5.0〜+5.0の範囲を0-100%に変換)
+    let pos = ((offset + 5) / 10) * 100;
+    pos = Math.max(0, Math.min(100, pos));
+    document.getElementById('marker').style.left = pos + "%";
+
+    // フェーズ判定とアドバイス
+    let phase = "";
+    let desc = "";
+    let advice = "";
+    let color = "";
+
+    if (offset < -2.5) {
+        phase = "フェーズ 1"; desc = "身長が急激に伸びる前です"; color = "var(--phase1)";
+        advice = "積極的にいろいろな動きをとりいれて、動きづくりをしましょう。バランス感覚を大切にしながら遊びの中で相手との力比べをしてみましょう。（手押し相撲、尻相撲など）転んでもケガをしないように前転や後転などの身のこなしや回転感覚を身につけることも大切です。";
+    } else if (offset >= -2.5 && offset < -1.0) {
+        phase = "フェーズ 2"; desc = "身長が急激な成長が始まっています"; color = "var(--phase2)";
+        advice = "自分の体重を利用したエクササイズを開始しましょう。コアトレーニングやムーブメントプレパレーションがおすすめです。少しずつ自重でのスクワット動作や腕立て伏せ、懸垂なども取り入れましょう。正しい動作を身につけて初めは少ない回数から徐々に回数を増やせるようにしてみましょう。";
+    } else if (offset >= -1.0 && offset < 1.0) {
+        phase = "フェーズ 3"; desc = "身長成長のピークを迎えております"; color = "var(--phase3)";
+        advice = "ゴムチューブや軽い負荷での基礎パワートレーニングを導入し始めても良い段階です。ジャンプ動作なども少しずつ取り入れて良いですが、必ず低い高さから始めます。少ない回数（5回以内）、少ないセット数（1〜2セット）で十分です。決して無理せず、知識のある方と相談しながら行いましょう。";
+    } else {
+        phase = "フェーズ 4"; desc = "身長成長は最終段階です"; color = "var(--phase4)";
+        advice = "ケガを予防するためにも積極的に負荷を伴った基礎パワートレーニングを取り入れてよいでしょう。並行して変換パワートレーニングやサッカーパワートレーニングを行うとより効果的です。";
+    }
+
+    document.getElementById('result-area').style.display = 'block';
+    const panel = document.getElementById('advice-panel');
+    panel.style.background = color;
+    document.getElementById('phase-label').innerText = phase;
+    document.getElementById('phase-desc').innerText = desc;
+    document.getElementById('advice-text').innerText = advice;
+    
+    window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+}
+</script>
+</body>
+</html>
